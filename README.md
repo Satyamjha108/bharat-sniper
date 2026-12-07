@@ -2,6 +2,9 @@
 
 **Made by Satyam Jha**
 
+**Live Website:** [https://satyamjha108.github.io/bharat-sniper/](https://satyamjha108.github.io/bharat-sniper/)
+**Android App (.apk):** [Download Garuda Max APK (v1.1.0 · 54 MB)](https://github.com/Satyamjha108/bharat-sniper/releases/download/v1.1.0/Garuda-Max-v1.1.apk)
+
 An offline-capable 3D third-person tactical sniper & action shooter built with **TypeScript**, **Three.js**, **Vite**, and **Capacitor (Android)**—featuring textured 3D Indian city arenas, Free Fire MAX-inspired third-person + scope controls, an ergonomic icon-only mobile HUD, real recorded CC0 firearm audio, and studio-sampled Indian background music.
 
 ---
