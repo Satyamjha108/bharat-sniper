@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bharat Sniper</string>
+    <string name="title_activity_main">Bharat Sniper</string>
+    <string name="package_name">com.bharatsniper.ops</string>
+    <string name="custom_url_scheme">com.bharatsniper.ops</string>
+</resources>
