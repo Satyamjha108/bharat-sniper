@@ -1,10 +1,13 @@
 /**
- * Procedural Web Audio synthesizer for sniper shots, AR bursts, enemy fire,
- * footsteps, jump, cover wall deploy, medkit heal, reloads, and hit markers.
+ * Hybrid SoundEngine: uses real recorded CC0 firearm WAVs & FluidSynth studio
+ * intro impact via Web Audio API AudioBufferSourceNode for zero-latency
+ * polyphonic combat sound, with procedural fallback for UI/foley cues.
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private buffers = new Map<string, AudioBuffer>();
+  private loadingStarted = false;
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -27,50 +30,96 @@ export class SoundEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    if (!this.loadingStarted) {
+      this.loadingStarted = true;
+      void this.preloadAll();
+    }
     return this.ctx;
   }
 
+  private async preloadAll(): Promise<void> {
+    const entries: Array<[string, string]> = [
+      ['shot-sniper', './audio/sfx/shot-sniper.wav'],
+      ['shot-ar', './audio/sfx/shot-ar.wav'],
+      ['shot-enemy', './audio/sfx/shot-enemy.wav'],
+      ['intro-boom', './audio/sfx/intro-boom.wav'],
+    ];
+    await Promise.all(
+      entries.map(async ([key, url]) => {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return;
+          const arr = await res.arrayBuffer();
+          if (this.ctx) {
+            const decoded = await this.ctx.decodeAudioData(arr);
+            this.buffers.set(key, decoded);
+          }
+        } catch {
+          // Ignore fetch/decode errors; procedural fallback remains active
+        }
+      }),
+    );
+  }
+
+  private playBuffer(key: string, volume = 0.85, playbackRateJitter = 0.04): boolean {
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    const buf = this.buffers.get(key);
+    if (!buf) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    if (playbackRateJitter > 0) {
+      src.playbackRate.value = 1 + (Math.random() - 0.5) * 2 * playbackRateJitter;
+    }
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    src.connect(gain).connect(ctx.destination);
+    src.start(ctx.currentTime);
+    return true;
+  }
+
+  playIntroBoom(): void {
+    if (!this.playBuffer('intro-boom', 0.9, 0)) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(36, now + 0.9);
+      gain.gain.setValueAtTime(0.45, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.15);
+    }
+  }
+
   playShot(): void {
+    if (this.playBuffer('shot-sniper', 0.92, 0.03)) {
+      const ctx = this.ensureContext();
+      if (ctx) {
+        const now = ctx.currentTime;
+        this.playClickAt(now + 0.42, 980, 0.055);
+        this.playClickAt(now + 0.54, 1320, 0.045);
+      }
+      return;
+    }
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const oscGain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(165, now);
-    osc.frequency.exponentialRampToValueAtTime(34, now + 0.18);
-    oscGain.gain.setValueAtTime(0.45, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    osc.connect(oscGain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.24);
-
-    this.playNoiseBurst(ctx, now, 0.72, 1400, 380, 0.55);
-    this.playClickAt(now + 0.34, 960, 0.05);
-    this.playClickAt(now + 0.44, 1280, 0.04);
+    this.playNoiseBurst(ctx, ctx.currentTime, 0.72, 1400, 380, 0.55);
   }
 
   playArShot(): void {
+    if (this.playBuffer('shot-ar', 0.72, 0.06)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(58, now + 0.08);
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.1);
-
-    this.playNoiseBurst(ctx, now, 0.16, 1800, 620, 0.28);
+    this.playNoiseBurst(ctx, ctx.currentTime, 0.16, 1800, 620, 0.28);
   }
 
   playEnemyShot(): void {
+    if (this.playBuffer('shot-enemy', 0.48, 0.08)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.playNoiseBurst(ctx, ctx.currentTime, 0.22, 1100, 420, 0.18);
@@ -124,7 +173,7 @@ export class SoundEngine {
   playFootstep(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    this.playClickAt(ctx.currentTime, 190 + Math.random() * 40, 0.03);
+    this.playClickAt(ctx.currentTime, 170 + Math.random() * 40, 0.032);
   }
 
   playWallDeploy(): void {
@@ -177,7 +226,7 @@ export class SoundEngine {
     osc.type = 'square';
     osc.frequency.setValueAtTime(660, now);
     osc.frequency.setValueAtTime(880, now + 0.08);
-    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.setValueAtTime(0.1, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
     osc.connect(gain).connect(ctx.destination);
     osc.start(now);

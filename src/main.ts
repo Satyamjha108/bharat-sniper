@@ -12,7 +12,7 @@ import { MusicPlayer, type MusicMode } from './audio/musicPlayer';
 import { SniperGame } from './game/SniperGame';
 import type { HudSnapshot, MissionConfig, MissionOutcome, SaveData, WeaponUpgradeState } from './types';
 
-const SAVE_KEY = 'bharat-sniper-save-v1';
+const SAVE_KEY = 'garuda-max-save-v1';
 
 function loadSave(): SaveData {
   try {
@@ -60,12 +60,32 @@ music.setMuted(save.muted);
 music.setVolume(save.musicVolume);
 music.setMode(save.musicMode, false);
 
+// Grand Entry Splash ("MADE BY SATYAM JHA — GARUDA MAX")
+const introSplash = document.getElementById('intro-splash')!;
+let introDismissed = false;
+function dismissIntro(withAudio: boolean): void {
+  if (introDismissed) return;
+  introDismissed = true;
+  if (withAudio) {
+    sound.playIntroBoom();
+    music.ensurePlaying();
+  }
+  introSplash.classList.add('fade-out');
+  setTimeout(() => introSplash.classList.add('hidden'), 460);
+}
+introSplash.addEventListener('click', () => dismissIntro(true));
+introSplash.addEventListener('keydown', (e) => {
+  if (e.code === 'Enter' || e.code === 'Space') dismissIntro(true);
+});
+setTimeout(() => dismissIntro(false), 3200);
+
 const stageEl = document.getElementById('game-stage')!;
 const commandHub = document.getElementById('command-hub')!;
 const hudTop = document.getElementById('hud-top')!;
 const hudBottom = document.getElementById('hud-bottom')!;
 const hitFeed = document.getElementById('hit-feed')!;
 const scopeOverlay = document.getElementById('scope-overlay')!;
+const arReticle = document.getElementById('ar-reticle')!;
 const hipCrosshair = document.getElementById('hip-crosshair')!;
 const damagePopupsEl = document.getElementById('damage-popups')!;
 const radarBlipsEl = document.getElementById('radar-blips')!;
@@ -111,6 +131,7 @@ function setHudVisible(visible: boolean): void {
   commandHub.classList.toggle('hidden', visible);
   if (!visible) {
     scopeOverlay.classList.add('hidden');
+    arReticle.classList.add('hidden');
     hipCrosshair.classList.add('hidden');
     hitFeed.classList.add('hidden');
     bulletCamBanner.classList.add('hidden');
@@ -138,7 +159,7 @@ function renderHud(hud: HudSnapshot): void {
   music.setDucked(hud.holdingBreath);
 
   document.getElementById('hud-compass')!.textContent = formatCompass(hud.yaw);
-  document.getElementById('hud-targets')!.textContent = `${hud.targetsAlive} / ${hud.targetsTotal}`;
+  document.getElementById('hud-targets')!.textContent = `${hud.targetsAlive}/${hud.targetsTotal}`;
   document.getElementById('hud-timer')!.textContent = formatClock(hud.timeRemaining);
   document.getElementById('hud-hp')!.textContent = String(hud.playerHp);
   const hpFill = document.getElementById('hud-hp-fill')!;
@@ -180,9 +201,15 @@ function renderHud(hud: HudSnapshot): void {
   document.getElementById('btn-sprint')!.classList.toggle('active', hud.sprinting);
   document.getElementById('btn-fps-lock')!.classList.toggle('active', hud.pointerLocked);
 
+  // Context-sensitive Zoom & Breath only appear while scoped on Sniper
   const showSniperScope = hud.scoped && hud.activeSlot === 1 && !hud.bulletCamActive;
+  const showArAds = hud.scoped && hud.activeSlot === 2 && !hud.bulletCamActive;
+  document.getElementById('btn-zoom')!.classList.toggle('hidden', !showSniperScope);
+  document.getElementById('btn-breath')!.classList.toggle('hidden', !showSniperScope);
+
   scopeOverlay.classList.toggle('hidden', !showSniperScope);
-  hipCrosshair.classList.toggle('hidden', showSniperScope || hud.bulletCamActive);
+  arReticle.classList.toggle('hidden', !showArAds);
+  hipCrosshair.classList.toggle('hidden', showSniperScope || showArAds || hud.bulletCamActive);
   bulletCamBanner.classList.toggle('hidden', !hud.bulletCamActive);
 
   if (showSniperScope) {

@@ -10,13 +10,13 @@ const ANTHEM_LYRICS: LyricCue[] = [
   { startSec: 1.5, endSec: 6.8, text: '♪ भारत के वीर, निशाना पक्का!' },
   { startSec: 7.0, endSec: 12.2, text: '♪ Delhi to Agra, hold the line!' },
   { startSec: 12.5, endSec: 17.8, text: '♪ कदम बढ़ाओ, रक्षा का चक्र!' },
-  { startSec: 18.0, endSec: 24.0, text: '♪ Bharat Sniper, lock and fire!' },
+  { startSec: 18.0, endSec: 24.0, text: '♪ Garuda Max, lock and fire!' },
   { startSec: 24.5, endSec: 30.2, text: '♪ तिरंगा ऊँचा रहे सदा!' },
   { startSec: 30.5, endSec: 37.0, text: '♪ Through Chandni Chowk & India Gate!' },
   { startSec: 37.5, endSec: 43.2, text: '♪ हवा को परखो, साँस थामो!' },
   { startSec: 43.5, endSec: 50.0, text: '♪ Zero fear, victory is near!' },
   { startSec: 50.5, endSec: 56.8, text: '♪ भारत के वीर, निशाना पक्का!' },
-  { startSec: 57.0, endSec: 65.0, text: '♪ Stand strong, strike true — Bharat Sniper!' },
+  { startSec: 57.0, endSec: 65.0, text: '♪ Stand strong, strike true — Garuda Max!' },
 ];
 
 export class MusicPlayer {

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.bharatsniper.ops',
-  appName: 'Bharat Sniper',
+  appName: 'GARUDA MAX',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

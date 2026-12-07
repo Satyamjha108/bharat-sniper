@@ -90,14 +90,9 @@ export class SniperGame {
   private dynamicCovers: THREE.Object3D[] = [];
   private dynamicColliders: WorldCollider[] = [];
 
-  // First-person weapon viewmodels
-  private viewModelGroup = new THREE.Group();
-  private sniperModel!: THREE.Group;
-  private arModel!: THREE.Group;
-  private viewMuzzleFlash!: THREE.Mesh;
-  private viewMuzzleTimer = 0;
-  private viewRecoilZ = 0;
-  private viewBobPhase = 0;
+  // Third-person visible player character
+  private playerMesh!: CharacterHitMeshes;
+  private playerWalkPhase = 0;
 
   private targets: ActiveTarget[] = [];
   private civilians: ActiveCivilian[] = [];
@@ -114,14 +109,16 @@ export class SniperGame {
   private crouching = false;
   private eyeHeight = 1.68;
   private yaw = 0;
-  private pitch = 0;
+  private pitch = -0.05;
   private footstepTimer = 0;
 
   // Movement input
   private keysDown = new Set<string>();
   private joystickX = 0;
   private joystickY = 0;
-  private sprintToggle = false;
+  private sprintLock = false;
+  private isMovingNow = false;
+  private isSprintingNow = false;
 
   // Weapons & combat state
   private activeSlot: 1 | 2 = 1;
@@ -164,11 +161,8 @@ export class SniperGame {
 
   // Pointer drag state
   private dragging = false;
-  private dragStartX = 0;
-  private dragStartY = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
-  private pointerMovedDist = 0;
 
   private onHudUpdate: (hud: HudSnapshot) => void;
   private onMissionEnd: (outcome: MissionOutcome) => void;
@@ -192,74 +186,29 @@ export class SniperGame {
     this.onDamageFlash = callbacks.onDamageFlash;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.1;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
       this.baseFov,
       (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
-      0.08,
-      260,
+      0.1,
+      280,
     );
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    this.buildViewModels();
+    this.playerMesh = createCharacterMesh('player', false);
+    this.scene.add(this.playerMesh.root);
+
     this.bindInput();
     window.addEventListener('resize', this.handleResize);
-  }
-
-  private buildViewModels(): void {
-    const metal = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.35 });
-    const olive = new THREE.MeshStandardMaterial({ color: 0x3f4e37, roughness: 0.65 });
-    const wood = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 });
-    const saffron = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
-
-    // Slot 1: Sniper Rifle
-    this.sniperModel = new THREE.Group();
-    const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.085, 0.55), olive);
-    const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.62, 10), metal);
-    sBarrel.rotation.x = Math.PI / 2;
-    sBarrel.position.set(0, 0.02, -0.52);
-    const sScope = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.24, 12), metal);
-    sScope.rotation.x = Math.PI / 2;
-    sScope.position.set(0, 0.075, -0.06);
-    const sStripe = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.02, 0.16), saffron);
-    sStripe.position.set(0, 0.01, -0.05);
-    this.sniperModel.add(sBody, sBarrel, sScope, sStripe);
-
-    // Slot 2: INSAS-X Assault Rifle
-    this.arModel = new THREE.Group();
-    const aBody = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.09, 0.44), metal);
-    const aHandguard = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.075, 0.22), wood);
-    aHandguard.position.set(0, -0.005, -0.26);
-    const aBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.3, 10), metal);
-    aBarrel.rotation.x = Math.PI / 2;
-    aBarrel.position.set(0, 0.01, -0.44);
-    const aMag = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.16, 0.065), saffron);
-    aMag.position.set(0, -0.1, -0.08);
-    aMag.rotation.x = 0.22;
-    const aSight = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.035, 0.07), metal);
-    aSight.position.set(0, 0.062, -0.02);
-    this.arModel.add(aBody, aHandguard, aBarrel, aMag, aSight);
-    this.arModel.visible = false;
-
-    this.viewMuzzleFlash = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a }),
-    );
-    this.viewMuzzleFlash.position.set(0, 0.02, -0.82);
-    this.viewMuzzleFlash.visible = false;
-
-    this.viewModelGroup.position.set(0.24, -0.22, -0.38);
-    this.viewModelGroup.add(this.sniperModel, this.arModel, this.viewMuzzleFlash);
-    this.camera.add(this.viewModelGroup);
   }
 
   private handleResize = (): void => {
@@ -277,22 +226,30 @@ export class SniperGame {
   setJoystick(nx: number, ny: number): void {
     this.joystickX = Math.max(-1, Math.min(1, nx));
     this.joystickY = Math.max(-1, Math.min(1, ny));
+    // Pulling backward cancels sprint lock (just like Free Fire MAX)
+    if (this.joystickY > 0.35 && this.sprintLock) {
+      this.sprintLock = false;
+    }
   }
 
   toggleSprint(): void {
-    this.sprintToggle = !this.sprintToggle;
+    if (this.ended || this.paused) return;
+    this.sprintLock = !this.sprintLock;
+    if (this.sprintLock) this.crouching = false;
+    this.emitHud();
   }
 
   toggleCrouch(): void {
     if (this.ended || this.paused) return;
     this.crouching = !this.crouching;
+    if (this.crouching) this.sprintLock = false;
     this.emitHud();
   }
 
   jump(): void {
     if (this.ended || this.paused || this.bulletCam || !this.grounded) return;
     this.crouching = false;
-    this.playerVelY = 7.6;
+    this.playerVelY = 7.8;
     this.grounded = false;
     this.sound.playJump();
     this.emitHud();
@@ -309,8 +266,6 @@ export class SniperGame {
     this.holdingBreath = false;
     this.autoFiring = false;
     this.shotCooldown = 0.05;
-    this.sniperModel.visible = this.activeSlot === 1;
-    this.arModel.visible = this.activeSlot === 2;
     this.sound.playSwitch();
     this.emitHud();
   }
@@ -319,7 +274,7 @@ export class SniperGame {
     if (this.ended || this.paused || this.bulletCam || this.walls <= 0) return;
     this.walls--;
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
-    const pos = this.playerPos.clone().addScaledVector(forward, 2.5);
+    const pos = this.playerPos.clone().addScaledVector(forward, 2.7);
     pos.y = 0;
 
     const wallGroup = new THREE.Group();
@@ -360,7 +315,7 @@ export class SniperGame {
     this.medkits--;
     this.playerHp = Math.min(100, this.playerHp + 50);
     this.sound.playHeal();
-    this.setHitMessage('MEDKIT APPLIED (+50 ARMOR)');
+    this.setHitMessage('MEDKIT APPLIED (+50 HP)');
     this.emitHud();
   }
 
@@ -387,12 +342,9 @@ export class SniperGame {
     this.crouching = false;
     this.eyeHeight = 1.68;
     this.yaw = mission.vantage.yaw;
-    this.pitch = mission.vantage.pitch;
-    this.camera.position.set(this.playerPos.x, this.playerPos.y + this.eyeHeight, this.playerPos.z);
+    this.pitch = -0.04;
 
     this.activeSlot = 1;
-    this.sniperModel.visible = true;
-    this.arModel.visible = false;
     this.scoped = false;
     this.zoomIndex = 1;
     this.camera.fov = this.baseFov;
@@ -420,11 +372,10 @@ export class SniperGame {
     this.lastHitMessage = '';
     this.hitMsgTimer = 0;
     this.recoilPitch = 0;
-    this.viewRecoilZ = 0;
     this.keysDown.clear();
     this.joystickX = 0;
     this.joystickY = 0;
-    this.sprintToggle = false;
+    this.sprintLock = false;
     this.paused = false;
     this.ended = false;
 
@@ -470,6 +421,7 @@ export class SniperGame {
       });
     }
 
+    this.updateCameraTransform(0.016);
     this.lastFrameMs = performance.now();
     cancelAnimationFrame(this.rafId);
     this.emitHud();
@@ -516,10 +468,11 @@ export class SniperGame {
     const next = force !== undefined ? force : !this.scoped;
     if (next !== this.scoped) {
       this.scoped = next;
-      if (!this.scoped) {
+      if (this.scoped) {
+        this.sprintLock = false;
+        if (this.zoomIndex === 0) this.zoomIndex = 1;
+      } else {
         this.holdingBreath = false;
-      } else if (this.zoomIndex === 0) {
-        this.zoomIndex = 1;
       }
       this.sound.playScopeToggle(this.scoped);
       this.emitHud();
@@ -579,38 +532,42 @@ export class SniperGame {
       return;
     }
 
+    this.sprintLock = false;
     if (isSniper) {
       this.ammo--;
       this.shotCooldown = 0.58;
-      this.recoilPitch += this.crouching ? 0.015 : 0.022;
-      this.viewRecoilZ = 0.1;
+      this.recoilPitch += this.crouching ? 0.014 : 0.02;
       this.sound.playShot();
     } else {
       this.arAmmo--;
       this.shotCooldown = 0.11;
       this.recoilPitch += this.crouching ? 0.004 : 0.007;
-      this.viewRecoilZ = 0.045;
       this.sound.playArShot();
     }
 
-    this.viewMuzzleTimer = 0.05;
+    this.playerMesh.muzzleFlash.visible = true;
+    setTimeout(() => {
+      this.playerMesh.muzzleFlash.visible = false;
+    }, 55);
+
     this.shotsFired++;
 
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-    // Slight hip-fire spread when unscoped with AR
     if (!isSniper && !this.scoped) {
-      const spread = this.crouching ? 0.012 : 0.022;
+      const spread = this.crouching ? 0.01 : 0.018;
       dir.x += (Math.random() - 0.5) * spread;
       dir.y += (Math.random() - 0.5) * spread;
       dir.normalize();
     }
+
+    // Raycast from center of camera (ignoring playerMesh itself!)
     const origin = this.camera.position.clone();
     const hitInfo = this.evaluateBallisticRay(origin, dir);
 
-    if (isSniper && this.mission && hitInfo.distance > 14) {
-      const tFlight = hitInfo.distance / 180;
-      const windOffset = this.mission.windX * 0.22 * tFlight;
-      const dropOffset = -0.32 * tFlight * tFlight;
+    if (isSniper && this.mission && hitInfo.distance > 16) {
+      const tFlight = hitInfo.distance / 190;
+      const windOffset = this.mission.windX * 0.2 * tFlight;
+      const dropOffset = -0.28 * tFlight * tFlight;
       const adjustedTarget = origin
         .clone()
         .addScaledVector(dir, hitInfo.distance)
@@ -642,7 +599,7 @@ export class SniperGame {
     headshot: boolean;
   } {
     this.raycaster.set(origin, dir);
-    this.raycaster.far = 220;
+    this.raycaster.far = 230;
 
     const collectables: THREE.Object3D[] = [...this.dynamicCovers];
     if (this.mapData) collectables.push(...this.mapData.coverMeshes);
@@ -683,9 +640,11 @@ export class SniperGame {
     hit: ReturnType<SniperGame['evaluateBallisticRay']>,
     isSniper: boolean,
   ): void {
-    const startPos = muzzleOrigin
-      .clone()
-      .add(new THREE.Vector3(0.2, -0.15, -0.65).applyQuaternion(this.camera.quaternion));
+    const startPos = new THREE.Vector3();
+    this.playerMesh.muzzlePoint.getWorldPosition(startPos);
+    if (this.scoped && this.activeSlot === 1) {
+      startPos.copy(muzzleOrigin).add(new THREE.Vector3(0.2, -0.15, -0.65).applyQuaternion(this.camera.quaternion));
+    }
 
     if (hit.civilian) {
       const civ = hit.civilian;
@@ -730,7 +689,7 @@ export class SniperGame {
               ? `HEADSHOT! ${target.name} (${Math.round(hit.distance)}m)`
               : `ELIMINATED ${target.name} (${Math.round(hit.distance)}m)`,
           );
-          this.alertNearby(target.meshes.root.position, 20);
+          this.alertNearby(target.meshes.root.position, 22);
           if (this.targets.every((t) => !t.alive)) {
             this.endMission(true, 'All hostiles neutralized.');
           }
@@ -743,7 +702,7 @@ export class SniperGame {
           target.meshes.hpBarFill.position.x = -0.33 * (1 - ratio);
           this.sound.playAlert();
           this.setHitMessage(`HIT ${target.name} (-${dmg})`);
-          this.alertNearby(target.meshes.root.position, 24);
+          this.alertNearby(target.meshes.root.position, 26);
         }
       };
 
@@ -781,6 +740,7 @@ export class SniperGame {
 
     this.holdingBreath = false;
     this.autoFiring = false;
+    this.playerMesh.root.visible = false;
     this.bulletCam = {
       active: true,
       elapsed: 0,
@@ -899,6 +859,7 @@ export class SniperGame {
       }
       this.updatePlayerMovement(rawDt);
       this.updatePlayerSystems(rawDt);
+      this.updateCameraTransform(rawDt);
       this.updateActors(rawDt);
       this.updateEnemyBullets(rawDt);
     }
@@ -921,16 +882,22 @@ export class SniperGame {
     moveRight += this.joystickX;
     moveForward -= this.joystickY;
 
+    if (this.sprintLock && Math.hypot(moveForward, moveRight) < 0.15) {
+      moveForward = 1;
+    }
+
     const mag = Math.hypot(moveForward, moveRight);
-    const sprinting =
-      (this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight') || this.sprintToggle) &&
-      !this.scoped &&
-      !this.crouching &&
-      mag > 0.1;
+    this.isMovingNow = mag > 0.08;
 
-    const speed = this.crouching ? 3.1 : this.scoped ? 2.4 : sprinting ? 9.2 : 6.0;
+    // Free Fire MAX Auto-Sprint: push joystick > 70% forward OR hold Shift OR Sprint Lock
+    const joyAutoSprint = -this.joystickY > 0.7;
+    const keySprint = (this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight')) && moveForward > 0.1;
+    const sprinting = (this.sprintLock || joyAutoSprint || keySprint) && !this.scoped && !this.crouching && this.isMovingNow;
+    this.isSprintingNow = sprinting;
 
-    if (mag > 0.05) {
+    const speed = this.crouching ? 3.2 : this.scoped ? 2.5 : sprinting ? 9.4 : 6.0;
+
+    if (this.isMovingNow) {
       const nf = moveForward / Math.max(1, mag);
       const nr = moveRight / Math.max(1, mag);
       const fwdVec = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -942,18 +909,16 @@ export class SniperGame {
       this.moveWithCollision(delta.x, delta.z);
 
       if (this.grounded) {
-        this.viewBobPhase += dt * (sprinting ? 14 : 9.5);
+        this.playerWalkPhase += dt * (sprinting ? 14 : 9.5);
         this.footstepTimer -= dt;
         if (this.footstepTimer <= 0) {
           this.sound.playFootstep();
-          this.footstepTimer = sprinting ? 0.3 : 0.45;
+          this.footstepTimer = sprinting ? 0.28 : 0.44;
         }
       }
-    } else {
-      this.viewBobPhase = 0;
     }
 
-    // Vertical gravity & jump landing on ground or crate/barricade tops
+    // Gravity & floor/crate landing
     this.playerVelY -= 20 * dt;
     this.playerPos.y += this.playerVelY * dt;
 
@@ -980,16 +945,36 @@ export class SniperGame {
       this.grounded = false;
     }
 
-    const targetEye = this.crouching ? 1.02 : 1.68;
+    const targetEye = this.crouching ? 1.04 : 1.68;
     this.eyeHeight += (targetEye - this.eyeHeight) * Math.min(1, dt * 12);
-    this.camera.position.set(this.playerPos.x, this.playerPos.y + this.eyeHeight, this.playerPos.z);
+
+    // Animate visible 3D Third-Person Player Mesh
+    this.playerMesh.root.position.copy(this.playerPos);
+    this.playerMesh.root.rotation.y = this.yaw + Math.PI;
+    this.playerMesh.bodyPivot.position.y = this.crouching ? -0.36 : 0;
+
+    if (!this.grounded) {
+      this.playerMesh.legLPivot.rotation.x = 0.45;
+      this.playerMesh.legRPivot.rotation.x = -0.35;
+      this.playerMesh.armLPivot.rotation.x = -0.5;
+    } else if (this.isMovingNow) {
+      const swing = Math.sin(this.playerWalkPhase) * (sprinting ? 0.72 : 0.48);
+      this.playerMesh.legLPivot.rotation.x = swing;
+      this.playerMesh.legRPivot.rotation.x = -swing;
+      this.playerMesh.armLPivot.rotation.x = -swing * 0.65;
+    } else {
+      this.playerMesh.legLPivot.rotation.x = 0;
+      this.playerMesh.legRPivot.rotation.x = 0;
+      this.playerMesh.armLPivot.rotation.x = 0;
+    }
+    this.playerMesh.armRPivot.rotation.x = this.scoped || this.autoFiring ? -1.35 : sprinting ? -0.55 : -0.9;
   }
 
   private moveWithCollision(dx: number, dz: number): void {
     const r = 0.48;
     const allColliders = [...(this.mapData?.colliders ?? []), ...this.dynamicColliders];
     const hitsCollider = (nx: number, nz: number): boolean => {
-      if (nx < -14.5 || nx > 14.5 || nz < -46 || nz > 46) return true;
+      if (nx < -26 || nx > 26 || nz < -48 || nz > 48) return true;
       for (const c of allColliders) {
         if (this.playerPos.y >= c.maxY - 0.15) continue;
         if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
@@ -1004,6 +989,58 @@ export class SniperGame {
     }
     if (!hitsCollider(this.playerPos.x, this.playerPos.z + dz)) {
       this.playerPos.z += dz;
+    }
+  }
+
+  private updateCameraTransform(dt: number): void {
+    this.swayTime += dt;
+    this.recoilPitch = Math.max(0, this.recoilPitch - dt * 0.085);
+
+    const crouchBonus = this.crouching ? 0.65 : 1.0;
+    const swayMult =
+      this.scoped && this.activeSlot === 1
+        ? (this.holdingBreath ? 0.14 : 1.0) * (this.weaponStats.sway * 0.02) * crouchBonus
+        : 0;
+    const swayYaw = Math.sin(this.swayTime * 1.4) * swayMult;
+    const swayPitch = Math.cos(this.swayTime * 2.1) * swayMult * 0.8;
+
+    const finalYaw = this.yaw + swayYaw;
+    const finalPitch = Math.max(-0.95, Math.min(0.65, this.pitch + swayPitch + this.recoilPitch));
+    this.camera.rotation.y = finalYaw;
+    this.camera.rotation.x = finalPitch;
+
+    const sniperScoped = this.scoped && this.activeSlot === 1;
+    this.playerMesh.root.visible = !sniperScoped;
+
+    if (sniperScoped) {
+      this.camera.position.set(this.playerPos.x, this.playerPos.y + this.eyeHeight, this.playerPos.z);
+    } else {
+      // Third-person over-the-shoulder camera with spring-arm collision check!
+      const pivot = new THREE.Vector3(
+        this.playerPos.x,
+        this.playerPos.y + this.eyeHeight + 0.25,
+        this.playerPos.z,
+      );
+      const isArAds = this.scoped && this.activeSlot === 2;
+      const distBack = isArAds ? 1.35 : this.isSprintingNow ? 3.5 : 3.05;
+      const sideRight = isArAds ? 0.45 : 0.64;
+
+      const backVec = new THREE.Vector3(0, 0, distBack).applyEuler(new THREE.Euler(finalPitch, finalYaw, 0, 'YXZ'));
+      const rightVec = new THREE.Vector3(sideRight, 0.12, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), finalYaw);
+      const desiredCam = pivot.clone().add(backVec).add(rightVec);
+
+      const camDir = desiredCam.clone().sub(pivot);
+      const maxDist = camDir.length();
+      camDir.normalize();
+      this.raycaster.set(pivot, camDir);
+      this.raycaster.far = maxDist;
+      const obstacles = [...(this.mapData?.coverMeshes ?? []), ...this.dynamicCovers];
+      const camHits = this.raycaster.intersectObjects(obstacles, true);
+      if (camHits.length > 0 && camHits[0].distance < maxDist) {
+        this.camera.position.copy(pivot).addScaledVector(camDir, Math.max(0.45, camHits[0].distance - 0.25));
+      } else {
+        this.camera.position.copy(desiredCam);
+      }
     }
   }
 
@@ -1028,7 +1065,6 @@ export class SniperGame {
     this.camera.updateProjectionMatrix();
     this.camera.position.copy(camPos);
     this.camera.lookAt(currentPos.clone().addScaledVector(dir, 1.4));
-    this.viewModelGroup.visible = false;
 
     if (progress >= 1 && !bc.impacted) {
       bc.impacted = true;
@@ -1040,7 +1076,8 @@ export class SniperGame {
       this.scene.remove(bc.bulletMesh);
       this.scene.remove(bc.trailLine);
       this.bulletCam = null;
-      this.camera.position.set(this.playerPos.x, this.playerPos.y + this.eyeHeight, this.playerPos.z);
+      this.playerMesh.root.visible = !(this.scoped && this.activeSlot === 1);
+      this.updateCameraTransform(0.016);
     }
   }
 
@@ -1087,44 +1124,14 @@ export class SniperGame {
       ? 1
       : this.activeSlot === 1
         ? this.weapon.zoomLevels[this.zoomIndex]
-        : 2;
-    const targetFov = this.baseFov / zoom;
+        : 1.75;
+    const targetFov = this.isSprintingNow && !this.scoped ? 69 : this.baseFov / zoom;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 14);
     this.camera.updateProjectionMatrix();
-
-    // Viewmodel visibility & animations
-    this.viewModelGroup.visible = !(this.scoped && this.activeSlot === 1);
-    if (this.viewMuzzleTimer > 0) {
-      this.viewMuzzleTimer = Math.max(0, this.viewMuzzleTimer - dt);
-      this.viewMuzzleFlash.visible = this.viewMuzzleTimer > 0;
-    } else {
-      this.viewMuzzleFlash.visible = false;
-    }
-    this.viewRecoilZ = Math.max(0, this.viewRecoilZ - dt * 0.45);
-    const bobX = Math.sin(this.viewBobPhase) * 0.014;
-    const bobY = Math.abs(Math.cos(this.viewBobPhase)) * 0.014;
-    const adsOffsetX = this.scoped && this.activeSlot === 2 ? -0.24 : 0;
-    const adsOffsetY = this.scoped && this.activeSlot === 2 ? 0.06 : 0;
-    const reloadTilt = this.reloading ? -0.55 : 0;
-    this.viewModelGroup.position.set(0.24 + adsOffsetX + bobX, -0.22 + adsOffsetY - bobY, -0.38 + this.viewRecoilZ);
-    this.viewModelGroup.rotation.x = reloadTilt;
-
-    this.swayTime += dt;
-    this.recoilPitch = Math.max(0, this.recoilPitch - dt * 0.085);
-    const crouchBonus = this.crouching ? 0.65 : 1.0;
-    const swayMult =
-      this.scoped && this.activeSlot === 1
-        ? (this.holdingBreath ? 0.14 : 1.0) * (this.weaponStats.sway * 0.024) * crouchBonus
-        : 0.001;
-    const swayYaw = Math.sin(this.swayTime * 1.4) * swayMult;
-    const swayPitch = Math.cos(this.swayTime * 2.1) * swayMult * 0.8;
-
-    this.camera.rotation.y = this.yaw + swayYaw;
-    this.camera.rotation.x = Math.max(-1.1, Math.min(0.65, this.pitch + swayPitch + this.recoilPitch));
   }
 
   private updateActors(dt: number): void {
-    const playerEye = this.camera.position;
+    const playerTarget = this.playerPos.clone().add(new THREE.Vector3(0, this.eyeHeight * 0.85, 0));
 
     for (const t of this.targets) {
       if (!t.alive) {
@@ -1153,9 +1160,8 @@ export class SniperGame {
       const pos = t.meshes.root.position;
       const distToPlayer = pos.distanceTo(this.playerPos);
 
-      // Detect player automatically when within close/mid line of sight
       if (!t.alerted && distToPlayer < 26 && Math.abs(pos.y - this.playerPos.y) < 3.5) {
-        if (this.hasLineOfSight(pos.clone().add(new THREE.Vector3(0, 1.5, 0)), playerEye)) {
+        if (this.hasLineOfSight(pos.clone().add(new THREE.Vector3(0, 1.5, 0)), playerTarget)) {
           t.alerted = true;
           t.meshes.alertBadge.visible = true;
           this.sound.playAlert();
@@ -1163,8 +1169,7 @@ export class SniperGame {
       }
 
       let isMoving = false;
-      if (t.alerted && t.patrol.length > 0 && t.meshes.root.position.y < 1) {
-        // Alerted street enemies strafe tactically while facing player!
+      if (t.alerted && t.patrol.length > 0 && pos.y < 1) {
         t.strafeTimer -= dt;
         if (t.strafeTimer <= 0) {
           t.strafeDir *= -1;
@@ -1177,7 +1182,7 @@ export class SniperGame {
           const strafeVec = new THREE.Vector3(-toPlayer.z * t.strafeDir, 0, toPlayer.x * t.strafeDir);
           const nextX = pos.x + strafeVec.x * 2.1 * dt;
           const nextZ = pos.z + strafeVec.z * 2.1 * dt;
-          if (Math.abs(nextX) < 12.5 && nextZ > -38 && nextZ < 28) {
+          if (Math.abs(nextX) < 15 && nextZ > -40 && nextZ < 30) {
             pos.x = nextX;
             pos.z = nextZ;
             isMoving = true;
@@ -1200,7 +1205,6 @@ export class SniperGame {
         t.meshes.root.lookAt(this.playerPos.x, pos.y, this.playerPos.z);
       }
 
-      // Limb walk & aim animation
       if (isMoving) {
         t.walkPhase += dt * (t.alerted ? 9 : 6);
         const swing = Math.sin(t.walkPhase) * 0.55;
@@ -1226,7 +1230,7 @@ export class SniperGame {
       }
 
       if (t.meshes.hpBarGroup.visible) {
-        t.meshes.hpBarGroup.lookAt(playerEye);
+        t.meshes.hpBarGroup.lookAt(this.camera.position);
       }
     }
 
@@ -1273,9 +1277,10 @@ export class SniperGame {
   private fireEnemyProjectile(t: ActiveTarget): void {
     const muzzleWorld = new THREE.Vector3();
     t.meshes.muzzlePoint.getWorldPosition(muzzleWorld);
-    const aimAt = this.camera.position.clone().add(
-      new THREE.Vector3((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.45 - 0.2, (Math.random() - 0.5) * 0.7),
-    );
+    const aimAt = this.playerPos
+      .clone()
+      .add(new THREE.Vector3(0, this.eyeHeight * 0.72, 0))
+      .add(new THREE.Vector3((Math.random() - 0.5) * 0.65, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.65));
     if (!this.hasLineOfSight(muzzleWorld, aimAt)) return;
 
     t.muzzleTimer = 0.09;
@@ -1304,7 +1309,6 @@ export class SniperGame {
       const step = b.vel.clone().multiplyScalar(dt);
       const stepLen = step.length();
 
-      // Check obstacle hit along segment
       this.raycaster.set(b.pos, step.clone().normalize());
       this.raycaster.far = stepLen;
       const wallHits = this.raycaster.intersectObjects(obstacles, true);
@@ -1318,13 +1322,12 @@ export class SniperGame {
       b.pos.add(step);
       b.mesh.position.copy(b.pos);
 
-      // Check player hit
       const playerCenter = new THREE.Vector3(
         this.playerPos.x,
-        this.playerPos.y + this.eyeHeight * 0.75,
+        this.playerPos.y + this.eyeHeight * 0.72,
         this.playerPos.z,
       );
-      if (b.pos.distanceTo(playerCenter) < 0.75) {
+      if (b.pos.distanceTo(playerCenter) < 0.78) {
         this.scene.remove(b.mesh);
         this.enemyBullets.splice(i, 1);
         this.playerHp = Math.max(0, this.playerHp - 10);
@@ -1389,7 +1392,6 @@ export class SniperGame {
       if (!t.alive) continue;
       const wx = t.meshes.root.position.x - this.playerPos.x;
       const wz = t.meshes.root.position.z - this.playerPos.z;
-      // Transform into player-facing coordinates (up on radar = forward)
       const rx = wx * cos - wz * sin;
       const rz = wx * sin + wz * cos;
       blips.push({
@@ -1416,7 +1418,7 @@ export class SniperGame {
 
   private emitHud(): void {
     if (!this.mission) return;
-    const zoom = !this.scoped ? 1 : this.activeSlot === 1 ? this.weapon.zoomLevels[this.zoomIndex] : 2;
+    const zoom = !this.scoped ? 1 : this.activeSlot === 1 ? this.weapon.zoomLevels[this.zoomIndex] : 1.75;
     this.onHudUpdate({
       activeSlot: this.activeSlot,
       sniperName: this.weapon.name,
@@ -1433,7 +1435,7 @@ export class SniperGame {
       breath: Math.round(this.breath),
       holdingBreath: this.holdingBreath,
       crouching: this.crouching,
-      sprinting: this.sprintToggle || this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight'),
+      sprinting: this.isSprintingNow || this.sprintLock,
       grounded: this.grounded,
       pointerLocked: document.pointerLockElement === this.renderer.domElement,
       medkits: this.medkits,
@@ -1470,19 +1472,17 @@ export class SniperGame {
         this.setAutoFire(true);
         return;
       }
+      // Dragging aims camera only (never accidentally misfires on release!)
       this.dragging = true;
-      this.dragStartX = e.clientX;
-      this.dragStartY = e.clientY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      this.pointerMovedDist = 0;
       el.setPointerCapture(e.pointerId);
     });
 
     el.addEventListener('pointermove', (e) => {
       if (this.ended || this.paused || this.bulletCam) return;
-      const zoom = !this.scoped ? 1 : this.activeSlot === 1 ? this.weapon.zoomLevels[this.zoomIndex] : 2;
-      const sens = (0.0028 * this.sensitivity) / Math.pow(zoom, 0.78);
+      const zoom = !this.scoped ? 1 : this.activeSlot === 1 ? this.weapon.zoomLevels[this.zoomIndex] : 1.75;
+      const sens = (0.003 * this.sensitivity) / Math.pow(zoom, 0.72);
 
       if (document.pointerLockElement === el) {
         this.yaw -= e.movementX * sens;
@@ -1494,7 +1494,6 @@ export class SniperGame {
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      this.pointerMovedDist = Math.hypot(e.clientX - this.dragStartX, e.clientY - this.dragStartY);
       this.yaw -= dx * sens;
       this.pitch = Math.max(-0.95, Math.min(0.6, this.pitch - dy * sens));
     });
@@ -1507,9 +1506,6 @@ export class SniperGame {
         el.releasePointerCapture(e.pointerId);
       } catch {
         // ignore
-      }
-      if (this.pointerMovedDist < 6 && e.button === 0 && !this.paused && !this.ended) {
-        this.fire();
       }
     };
     el.addEventListener('pointerup', endDrag);

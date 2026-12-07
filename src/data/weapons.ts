@@ -10,7 +10,7 @@ export const WEAPONS: WeaponDef[] = [
     baseSway: 0.42,
     baseReloadSec: 2.2,
     baseMagSize: 5,
-    zoomLevels: [1, 4, 8],
+    zoomLevels: [1, 2.5, 4.5],
     accentColor: '#ff9933',
   },
   {
@@ -22,7 +22,7 @@ export const WEAPONS: WeaponDef[] = [
     baseSway: 0.28,
     baseReloadSec: 1.75,
     baseMagSize: 6,
-    zoomLevels: [1, 4, 8, 10],
+    zoomLevels: [1, 2.5, 4.5, 6],
     accentColor: '#38bdf8',
   },
   {
@@ -34,7 +34,7 @@ export const WEAPONS: WeaponDef[] = [
     baseSway: 0.22,
     baseReloadSec: 1.9,
     baseMagSize: 7,
-    zoomLevels: [1, 4, 8, 12],
+    zoomLevels: [1, 2.5, 5, 7.5],
     accentColor: '#22c55e',
   },
 ];

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MapTheme } from '../types';
+import { createSkyDome, createWorldTextures } from './textures';
 
 export interface WorldCollider {
   minX: number;
@@ -71,7 +72,7 @@ function buildAutoRickshaw(
   z: number,
   rotY: number,
   headlights: boolean,
-  colliders: WorldCollider[],
+  colliders?: WorldCollider[],
 ): THREE.Group {
   const g = new THREE.Group();
   const greenMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55 });
@@ -103,7 +104,9 @@ function buildAutoRickshaw(
   }
   g.position.set(x, 0, z);
   g.rotation.y = rotY;
-  colliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 1.4, maxZ: z + 1.4, maxY: 1.9 });
+  if (colliders) {
+    colliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 1.4, maxZ: z + 1.4, maxY: 1.9 });
+  }
   return g;
 }
 
@@ -160,6 +163,24 @@ function buildBarricade(
   return g;
 }
 
+function buildSteppedWatchTower(
+  parent: THREE.Object3D,
+  x: number,
+  z: number,
+  stoneMat: THREE.Material,
+  trimMat: THREE.Material,
+  cover: THREE.Object3D[],
+  colliders: WorldCollider[],
+): void {
+  // Walkable 3-step tactical stairs leading to a 2.8m elevated sniping deck
+  addBox(parent, 3.6, 0.7, 3.0, x, 0.35, z + 3.2, stoneMat, cover, colliders);
+  addBox(parent, 3.6, 1.4, 3.0, x, 0.7, z + 1.2, stoneMat, cover, colliders);
+  addBox(parent, 3.6, 2.1, 3.0, x, 1.05, z - 0.8, stoneMat, cover, colliders);
+  addBox(parent, 4.4, 2.8, 4.4, x, 1.4, z - 3.6, stoneMat, cover, colliders);
+  // Half-height parapet at the front of the elevated deck
+  addBox(parent, 4.4, 0.85, 0.4, x, 3.22, z - 5.6, trimMat, cover, colliders);
+}
+
 function buildCrateCluster(
   parent: THREE.Object3D,
   x: number,
@@ -169,7 +190,7 @@ function buildCrateCluster(
 ): void {
   const wood = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.88 });
   addBox(parent, 1.6, 1.0, 1.6, x, 0.5, z, wood, cover, colliders);
-  addBox(parent, 1.1, 0.85, 1.1, x + 1.35, 0.425, z + 0.2, wood, cover, colliders);
+  addBox(parent, 1.2, 0.7, 1.2, x + 1.35, 0.35, z + 0.2, wood, cover, colliders);
 }
 
 function buildTree(x: number, z: number, scale = 1): THREE.Group {
@@ -220,99 +241,94 @@ function buildTricolorFlag(x: number, y: number, z: number): { group: THREE.Grou
   return { group, cloth };
 }
 
-function buildIndiaGate(zPos: number): THREE.Group {
+function buildIndiaGate(zPos: number, stone: THREE.Material, darkStone: THREE.Material): THREE.Group {
   const g = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: 0xc98a5b, roughness: 0.85 });
-  const darkStone = new THREE.MeshStandardMaterial({ color: 0x9c6239, roughness: 0.9 });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
 
-  addBox(g, 28, 1.4, 12, 0, 0.7, 0, darkStone);
-  addBox(g, 7.5, 22, 9, -8.5, 12, 0, stone);
-  addBox(g, 7.5, 22, 9, 8.5, 12, 0, stone);
-  addBox(g, 26, 6.2, 9.4, 0, 24.5, 0, stone);
-  addBox(g, 27.6, 1.6, 10.4, 0, 28.2, 0, darkStone);
-  addBox(g, 19, 2.5, 7.5, 0, 30.2, 0, stone);
-  const dome = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 2.2, 16), darkStone);
-  dome.position.set(0, 32.3, 0);
+  addBox(g, 32, 1.4, 14, 0, 0.7, 0, darkStone);
+  addBox(g, 8.2, 23, 9.5, -9, 12.5, 0, stone);
+  addBox(g, 8.2, 23, 9.5, 9, 12.5, 0, stone);
+  addBox(g, 28, 6.4, 10, 0, 25.5, 0, stone);
+  addBox(g, 30, 1.8, 11, 0, 29.2, 0, darkStone);
+  addBox(g, 21, 2.6, 8, 0, 31.3, 0, stone);
+  const dome = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.4, 2.4, 16), darkStone);
+  dome.position.set(0, 33.4, 0);
   g.add(dome);
-  addBox(g, 3.4, 1.1, 3.4, 0, 0.55, 10, darkStone);
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.1, 8), flameMat);
-  flame.position.set(0, 1.6, 10);
+  addBox(g, 3.8, 1.2, 3.8, 0, 0.6, 11, darkStone);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.25, 8), flameMat);
+  flame.position.set(0, 1.8, 11);
   g.add(flame);
 
   g.position.set(0, 0, zPos);
   return g;
 }
 
-function buildTajMahalBackdrop(zPos: number): THREE.Group {
+function buildTajMahalBackdrop(zPos: number, marble: THREE.Material): THREE.Group {
   const g = new THREE.Group();
-  const marble = new THREE.MeshStandardMaterial({ color: 0xf8f5f0, roughness: 0.45 });
   const shadowMarble = new THREE.MeshStandardMaterial({ color: 0xe2ddd5, roughness: 0.55 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.25 });
 
-  addBox(g, 140, 0.3, 18, 0, 0.15, 18, new THREE.MeshStandardMaterial({ color: 0x3b6e8c, roughness: 0.25 }));
-  addBox(g, 48, 3.4, 34, 0, 1.7, 0, shadowMarble);
-  addBox(g, 22, 14, 22, 0, 10.4, 0, marble);
-  addBox(g, 8.6, 13.5, 1.2, 0, 10.6, 11.1, marble);
-  addBox(g, 5.4, 9.5, 1.4, 0, 8.6, 11.2, new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.8 }));
+  addBox(g, 160, 0.3, 22, 0, 0.15, 20, new THREE.MeshStandardMaterial({ color: 0x3b6e8c, roughness: 0.22 }));
+  addBox(g, 54, 3.6, 36, 0, 1.8, 0, shadowMarble);
+  addBox(g, 24, 15, 24, 0, 11, 0, marble);
+  addBox(g, 9.2, 14.5, 1.2, 0, 11.2, 12.1, marble);
+  addBox(g, 5.8, 10, 1.4, 0, 9, 12.2, new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.8 }));
 
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.8, 4.2, 20), marble);
-  drum.position.set(0, 19.4, 0);
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(6, 6.2, 4.4, 20), marble);
+  drum.position.set(0, 20.6, 0);
   g.add(drum);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(6.1, 24, 18), marble);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(6.5, 24, 18), marble);
   dome.scale.set(1, 1.18, 1);
-  dome.position.set(0, 23.6, 0);
+  dome.position.set(0, 25, 0);
   g.add(dome);
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 3.8, 8), goldMat);
-  spire.position.set(0, 32, 0);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.38, 4.0, 8), goldMat);
+  spire.position.set(0, 33.8, 0);
   g.add(spire);
 
   for (const [mx, mz] of [
-    [-20, -14],
-    [20, -14],
-    [-20, 14],
-    [20, 14],
+    [-22, -15],
+    [22, -15],
+    [-22, 15],
+    [22, 15],
   ]) {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 22, 12), marble);
-    tower.position.set(mx, 14.4, mz);
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.65, 24, 12), marble);
+    tower.position.set(mx, 15.5, mz);
     g.add(tower);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(1.3, 12, 10), marble);
-    cap.position.set(mx, 26.2, mz);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1.35, 12, 10), marble);
+    cap.position.set(mx, 28, mz);
     g.add(cap);
   }
   for (const [cx, cz] of [
-    [-6.8, -6.8],
-    [6.8, -6.8],
-    [-6.8, 6.8],
-    [6.8, 6.8],
+    [-7.2, -7.2],
+    [7.2, -7.2],
+    [-7.2, 7.2],
+    [7.2, 7.2],
   ]) {
-    const chhatri = new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 10), marble);
-    chhatri.position.set(cx, 19.2, cz);
+    const chhatri = new THREE.Mesh(new THREE.SphereGeometry(1.8, 12, 10), marble);
+    chhatri.position.set(cx, 20.2, cz);
     g.add(chhatri);
   }
   g.position.set(0, 0, zPos);
   return g;
 }
 
-function buildRedFortBackdrop(zPos: number): THREE.Group {
+function buildRedFortBackdrop(zPos: number, redStone: THREE.Material, marble: THREE.Material): THREE.Group {
   const g = new THREE.Group();
-  const redStone = new THREE.MeshStandardMaterial({ color: 0x8b2e24, roughness: 0.85 });
   const trimStone = new THREE.MeshStandardMaterial({ color: 0xa63c30, roughness: 0.8 });
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45 });
 
-  addBox(g, 88, 14, 10, 0, 7, 0, redStone);
-  addBox(g, 18, 20, 13, 0, 10, 1.5, trimStone);
-  addBox(g, 6.5, 9.5, 2, 0, 4.75, 7.6, new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
+  addBox(g, 96, 15, 11, 0, 7.5, 0, redStone);
+  addBox(g, 20, 21, 14, 0, 10.5, 1.5, trimStone);
+  addBox(g, 7, 10, 2, 0, 5, 8.1, new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
 
-  for (let i = -38; i <= 38; i += 4) {
-    addBox(g, 2.2, 1.8, 1.5, i, 14.9, 4.4, trimStone);
+  for (let i = -42; i <= 42; i += 4) {
+    addBox(g, 2.2, 1.8, 1.5, i, 15.9, 4.9, trimStone);
   }
-  for (const cx of [-6.2, 6.2]) {
-    const turret = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 5, 10), trimStone);
-    turret.position.set(cx, 22.5, 2);
+  for (const cx of [-6.8, 6.8]) {
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 5.2, 10), trimStone);
+    turret.position.set(cx, 23.5, 2);
     g.add(turret);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.3, 14, 12), domeMat);
-    dome.position.set(cx, 25.4, 2);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 14, 12), marble);
+    dome.position.set(cx, 26.5, 2);
     g.add(dome);
   }
   g.position.set(0, 0, zPos);
@@ -351,107 +367,141 @@ export function buildIndianMap(scene: THREE.Scene, theme: MapTheme): MapBuildRes
   const coverMeshes: THREE.Object3D[] = [];
   const colliders: WorldCollider[] = [];
   const animatedFlags: THREE.Group[] = [];
+  const movingAutos: { mesh: THREE.Group; baseX: number; speed: number; minZ: number; maxZ: number }[] = [];
   const isNight = theme === 'old-delhi-night';
+
+  const tex = createWorldTextures(isNight);
 
   if (theme === 'delhi-gate') {
     scene.background = new THREE.Color(0xe5b98c);
-    scene.fog = new THREE.FogExp2(0xe5b98c, 0.0068);
+    scene.fog = new THREE.FogExp2(0xe5b98c, 0.0052);
+    group.add(createSkyDome('#3b82f6', '#f6c28b', false));
   } else if (theme === 'agra-taj') {
     scene.background = new THREE.Color(0xd9936a);
-    scene.fog = new THREE.FogExp2(0xd9936a, 0.0062);
+    scene.fog = new THREE.FogExp2(0xd9936a, 0.0048);
+    group.add(createSkyDome('#6366f1', '#f5a97f', false));
   } else {
     scene.background = new THREE.Color(0x0b1224);
-    scene.fog = new THREE.FogExp2(0x0b1224, 0.0082);
+    scene.fog = new THREE.FogExp2(0x0b1224, 0.0068);
+    group.add(createSkyDome('#040711', '#172554', true));
   }
 
   const hemi = new THREE.HemisphereLight(
-    isNight ? 0x475569 : 0xfff3db,
+    isNight ? 0x64748b : 0xfff5e4,
     isNight ? 0x0f172a : 0x5c4632,
-    isNight ? 0.85 : 1.05,
+    isNight ? 0.9 : 1.1,
   );
   group.add(hemi);
 
-  const sun = new THREE.DirectionalLight(isNight ? 0x93c5fd : 0xffedd5, isNight ? 0.95 : 1.9);
-  sun.position.set(28, 45, 24);
+  const sun = new THREE.DirectionalLight(isNight ? 0x93c5fd : 0xffedd5, isNight ? 1.0 : 1.95);
+  sun.position.set(34, 48, 28);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 5;
-  sun.shadow.camera.far = 160;
-  sun.shadow.camera.left = -45;
-  sun.shadow.camera.right = 45;
-  sun.shadow.camera.top = 55;
-  sun.shadow.camera.bottom = -55;
+  sun.shadow.camera.far = 175;
+  sun.shadow.camera.left = -52;
+  sun.shadow.camera.right = 52;
+  sun.shadow.camera.top = 60;
+  sun.shadow.camera.bottom = -60;
   group.add(sun);
 
-  const roadMat = new THREE.MeshStandardMaterial({ color: isNight ? 0x1f2430 : 0x333842, roughness: 0.92 });
-  const sideGroundMat = new THREE.MeshStandardMaterial({
-    color: theme === 'delhi-gate' ? 0x3f6212 : theme === 'agra-taj' ? 0x9a7b56 : 0x1e293b,
-    roughness: 0.95,
+  const roadMat = new THREE.MeshStandardMaterial({ map: tex.asphaltMap, roughness: 0.92 });
+  const grassMat = new THREE.MeshStandardMaterial({ map: tex.grassMap, roughness: 0.95 });
+  const paverMat = new THREE.MeshStandardMaterial({ map: tex.paverMap, roughness: 0.88 });
+  const sandstoneMat = new THREE.MeshStandardMaterial({
+    map: tex.sandstoneMap,
+    bumpMap: tex.sandstoneBump,
+    bumpScale: 0.08,
+    roughness: 0.86,
   });
-  const footpathMat = new THREE.MeshStandardMaterial({ color: 0xb08968, roughness: 0.9 });
+  const marbleMat = new THREE.MeshStandardMaterial({ map: tex.marbleMap, roughness: 0.45 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(24, 150), roadMat);
-  road.rotation.x = -Math.PI / 2;
-  road.receiveShadow = true;
-  group.add(road);
+  // Wide main boulevard + two cross-streets (3D open grid feel!)
+  const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(32, 160), roadMat);
+  mainRoad.rotation.x = -Math.PI / 2;
+  mainRoad.receiveShadow = true;
+  group.add(mainRoad);
 
-  const groundL = new THREE.Mesh(new THREE.PlaneGeometry(120, 160), sideGroundMat);
+  for (const cz of [14, -18]) {
+    const crossRoad = new THREE.Mesh(new THREE.PlaneGeometry(140, 14), roadMat);
+    crossRoad.rotation.x = -Math.PI / 2;
+    crossRoad.position.set(0, 0.008, cz);
+    crossRoad.receiveShadow = true;
+    group.add(crossRoad);
+  }
+
+  // Outer lawns / earth grounds
+  const sideGroundMat = theme === 'delhi-gate' ? grassMat : paverMat;
+  const groundL = new THREE.Mesh(new THREE.PlaneGeometry(120, 170), sideGroundMat);
   groundL.rotation.x = -Math.PI / 2;
-  groundL.position.set(-72, -0.02, 0);
+  groundL.position.set(-76, -0.02, 0);
   groundL.receiveShadow = true;
   group.add(groundL);
 
-  const groundR = new THREE.Mesh(new THREE.PlaneGeometry(120, 160), sideGroundMat);
+  const groundR = new THREE.Mesh(new THREE.PlaneGeometry(120, 170), sideGroundMat);
   groundR.rotation.x = -Math.PI / 2;
-  groundR.position.set(72, -0.02, 0);
+  groundR.position.set(76, -0.02, 0);
   groundR.receiveShadow = true;
   group.add(groundR);
 
-  addBox(group, 4, 0.22, 150, -14, 0.11, 0, footpathMat);
-  addBox(group, 4, 0.22, 150, 14, 0.11, 0, footpathMat);
+  // Textured raised footpaths on avenue edges
+  addBox(group, 4.2, 0.22, 150, -18, 0.11, 0, paverMat);
+  addBox(group, 4.2, 0.22, 150, 18, 0.11, 0, paverMat);
 
-  for (let z = -50; z <= 50; z += 7) {
+  // Dashed lane lines
+  for (let z = -52; z <= 52; z += 7) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 3.6), lineMat);
     dash.rotation.x = -Math.PI / 2;
     dash.position.set(0, 0.02, z);
     group.add(dash);
   }
 
-  const buildingStone = new THREE.MeshStandardMaterial({
-    color: theme === 'delhi-gate' ? 0xc27d52 : theme === 'agra-taj' ? 0xa44a3f : 0x7f3a32,
-    roughness: 0.85,
-  });
+  // Indian Sandstone Buildings with 3D balconies & cross-street alleys
   const trimCream = new THREE.MeshStandardMaterial({
     color: isNight ? 0x64748b : 0xe7d8c9,
-    roughness: 0.8,
+    roughness: 0.78,
   });
 
   const buildingSpecs: Array<[number, number, number, number, number]> = [
-    [-20, -20, 10, 8.2, 14],
-    [20, -16, 10, 8.2, 14],
-    [-20, 6, 10, 7.4, 14],
-    [20, 8, 10, 7.4, 14],
-    [-20, 28, 10, 9.0, 14],
-    [20, 30, 10, 9.0, 14],
+    [-26, -34, 12, 8.2, 14],
+    [26, -32, 12, 8.2, 14],
+    [-26, -2, 12, 7.6, 14],
+    [26, -2, 12, 7.6, 14],
+    [-26, 32, 12, 9.2, 14],
+    [26, 32, 12, 9.2, 14],
+    // Rear perimeter skyline behind player so 360° Free Look feels like a real city
+    [-12, 58, 18, 12, 10],
+    [14, 58, 18, 11, 10],
+    [-44, 14, 10, 14, 24],
+    [44, 14, 10, 14, 24],
   ];
   for (const [bx, bz, bw, bh, bd] of buildingSpecs) {
-    addBox(group, bw, bh, bd, bx, bh / 2, bz, buildingStone, coverMeshes, colliders);
-    addBox(group, bw + 0.5, 0.65, bd + 0.5, bx, bh + 0.3, bz, trimCream, coverMeshes);
-    const innerX = bx < 0 ? bx + bw / 2 - 0.3 : bx - bw / 2 + 0.3;
-    addBox(group, 0.5, 0.85, bd, innerX, bh + 0.85, bz, trimCream, coverMeshes);
+    addBox(group, bw, bh, bd, bx, bh / 2, bz, sandstoneMat, coverMeshes, colliders);
+    addBox(group, bw + 0.6, 0.65, bd + 0.6, bx, bh + 0.3, bz, trimCream, coverMeshes);
+    if (Math.abs(bx) === 26) {
+      const innerX = bx < 0 ? bx + bw / 2 - 0.3 : bx - bw / 2 + 0.3;
+      addBox(group, 0.5, 0.85, bd, innerX, bh + 0.85, bz, trimCream, coverMeshes);
+      // Projecting 3D balcony ledge
+      const balcX = bx < 0 ? bx + bw / 2 + 1.1 : bx - bw / 2 - 1.1;
+      addBox(group, 2.2, 0.3, bd * 0.75, balcX, bh * 0.56, bz, trimCream, coverMeshes);
+    }
   }
 
-  // Climbable tactical crates near player spawn & mid-road
+  // Two walkable elevated watchtowers (player can run up stairs & snipe from y=2.8m!)
+  buildSteppedWatchTower(group, -13.5, 27, sandstoneMat, trimCream, coverMeshes, colliders);
+  buildSteppedWatchTower(group, 13.5, 25, sandstoneMat, trimCream, coverMeshes, colliders);
+
+  // Climbable tactical crates
   buildCrateCluster(group, -6.5, 29, coverMeshes, colliders);
   buildCrateCluster(group, 7.5, 19, coverMeshes, colliders);
   buildCrateCluster(group, -8, -4, coverMeshes, colliders);
 
-  // Indian Streetlamps
+  // Streetlamps
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 });
   const bulbMat = new THREE.MeshBasicMaterial({ color: isNight ? 0xfef08a : 0xfde68a });
   for (let z = -34; z <= 34; z += 17) {
-    for (const sx of [-12.2, 12.2]) {
+    for (const sx of [-16.2, 16.2]) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 6.2, 8), poleMat);
       pole.position.set(sx, 3.1, z);
       group.add(pole);
@@ -459,15 +509,24 @@ export function buildIndianMap(scene: THREE.Scene, theme: MapTheme): MapBuildRes
       addBox(group, 1.8, 0.14, 0.14, armX, 6.1, z, poleMat);
       addBox(group, 0.5, 0.18, 0.35, sx < 0 ? sx + 1.6 : sx - 1.6, 5.95, z, bulbMat);
       if (isNight) {
-        const pt = new THREE.PointLight(0xfbbf24, 14, 24, 1.6);
+        const pt = new THREE.PointLight(0xfbbf24, 15, 26, 1.6);
         pt.position.set(sx < 0 ? sx + 1.6 : sx - 1.6, 5.6, z);
         group.add(pt);
       }
     }
   }
 
+  // Moving ambient auto-rickshaws on outer road shoulders
+  const autoCruise1 = buildAutoRickshaw(-13.8, -36, 0, isNight);
+  const autoCruise2 = buildAutoRickshaw(13.8, 36, Math.PI, isNight);
+  group.add(autoCruise1, autoCruise2);
+  movingAutos.push(
+    { mesh: autoCruise1, baseX: -13.8, speed: 6.5, minZ: -44, maxZ: 44 },
+    { mesh: autoCruise2, baseX: 13.8, speed: -6.5, minZ: -44, maxZ: 44 },
+  );
+
   if (theme === 'delhi-gate') {
-    group.add(buildIndiaGate(-58));
+    group.add(buildIndiaGate(-60, sandstoneMat, trimCream));
     const flag = buildTricolorFlag(0, 0, -42);
     group.add(flag.group);
     animatedFlags.push(flag.cloth);
@@ -487,13 +546,13 @@ export function buildIndianMap(scene: THREE.Scene, theme: MapTheme): MapBuildRes
     group.add(b1, b2, b3);
     coverMeshes.push(b1, b2, b3);
 
-    for (let z = -32; z <= 32; z += 16) {
-      group.add(buildTree(-13.8, z, 1.05));
-      group.add(buildTree(13.8, z, 1.05));
+    for (let z = -34; z <= 34; z += 17) {
+      group.add(buildTree(-19.5, z, 1.1));
+      group.add(buildTree(19.5, z, 1.1));
     }
   } else if (theme === 'agra-taj') {
-    group.add(buildTajMahalBackdrop(-74));
-    const stall1 = buildMarketStall(-14.2, 12, Math.PI / 2, 0xea580c, 'AGRA PETHA & CHAI', colliders);
+    group.add(buildTajMahalBackdrop(-76, marbleMat));
+    const stall1 = buildMarketStall(-14.2, 10, Math.PI / 2, 0xea580c, 'AGRA PETHA & CHAI', colliders);
     const stall2 = buildMarketStall(14.2, -4, -Math.PI / 2, 0x0f766e, 'TAJ MARBLE CRAFTS', colliders);
     group.add(stall1, stall2);
     coverMeshes.push(stall1, stall2);
@@ -509,15 +568,15 @@ export function buildIndianMap(scene: THREE.Scene, theme: MapTheme): MapBuildRes
     coverMeshes.push(bar, bar2);
 
     for (const [tx, tz] of [
-      [-14, -18],
-      [14, 18],
-      [-14, 28],
+      [-19.5, -18],
+      [19.5, 18],
+      [-19.5, 28],
     ]) {
-      group.add(buildTree(tx, tz, 0.95));
+      group.add(buildTree(tx, tz, 1.0));
     }
   } else {
-    group.add(buildRedFortBackdrop(-58));
-    const flag = buildTricolorFlag(0, 20, -56);
+    group.add(buildRedFortBackdrop(-60, sandstoneMat, marbleMat));
+    const flag = buildTricolorFlag(0, 21, -58);
     group.add(flag.group);
     animatedFlags.push(flag.cloth);
 
@@ -545,9 +604,14 @@ export function buildIndianMap(scene: THREE.Scene, theme: MapTheme): MapBuildRes
     group,
     coverMeshes,
     colliders,
-    onUpdate: (elapsedSec: number) => {
+    onUpdate: (elapsedSec: number, dt: number) => {
       for (const cloth of animatedFlags) {
         cloth.rotation.y = Math.sin(elapsedSec * 3.1) * 0.14;
+      }
+      for (const a of movingAutos) {
+        a.mesh.position.z += a.speed * dt;
+        if (a.speed > 0 && a.mesh.position.z > a.maxZ) a.mesh.position.z = a.minZ;
+        if (a.speed < 0 && a.mesh.position.z < a.minZ) a.mesh.position.z = a.maxZ;
       }
     },
   };

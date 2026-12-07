@@ -17,19 +17,21 @@ export interface CharacterHitMeshes {
   hpBarGroup: THREE.Group;
 }
 
-export function createCharacterMesh(role: EnemyRole | 'civilian', isHvt = false): CharacterHitMeshes {
+export function createCharacterMesh(role: EnemyRole | 'civilian' | 'player', isHvt = false): CharacterHitMeshes {
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
   const palette =
-    role === 'civilian'
-      ? { shirt: 0x38bdf8, pants: 0x334155, accent: 0xfbbf24, skin: 0xc68652 }
-      : isHvt || role === 'hvt'
-        ? { shirt: 0x991b1b, pants: 0x111827, accent: 0xf59e0b, skin: 0xc68652 }
-        : role === 'sniper'
-          ? { shirt: 0x1e293b, pants: 0x0f172a, accent: 0xef4444, skin: 0xb97a49 }
-          : { shirt: 0x3f4e37, pants: 0x1f2937, accent: 0xd97706, skin: 0xc68652 };
+    role === 'player'
+      ? { shirt: 0x1e293b, pants: 0x0f172a, accent: 0xf97316, skin: 0xc68652 }
+      : role === 'civilian'
+        ? { shirt: 0x38bdf8, pants: 0x334155, accent: 0xfbbf24, skin: 0xc68652 }
+        : isHvt || role === 'hvt'
+          ? { shirt: 0x991b1b, pants: 0x111827, accent: 0xf59e0b, skin: 0xc68652 }
+          : role === 'sniper'
+            ? { shirt: 0x1e293b, pants: 0x0f172a, accent: 0xef4444, skin: 0xb97a49 }
+            : { shirt: 0x3f4e37, pants: 0x1f2937, accent: 0xd97706, skin: 0xc68652 };
 
   const shirtMat = new THREE.MeshStandardMaterial({ color: palette.shirt, roughness: 0.72 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: palette.pants, roughness: 0.85 });
@@ -66,6 +68,16 @@ export function createCharacterMesh(role: EnemyRole | 'civilian', isHvt = false)
   vest.userData.hitZone = 'body';
   bodyPivot.add(vest);
 
+  // Tactical backpack for player
+  if (role === 'player') {
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.2), pantsMat);
+    pack.position.set(0, 1.25, -0.24);
+    pack.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.22), accentMat);
+    stripe.position.set(0, 1.38, -0.24);
+    bodyPivot.add(pack, stripe);
+  }
+
   // Articulated shoulder pivots at y = 1.5
   const armGeo = new THREE.BoxGeometry(0.16, 0.64, 0.18);
   const armLPivot = new THREE.Group();
@@ -90,10 +102,15 @@ export function createCharacterMesh(role: EnemyRole | 'civilian', isHvt = false)
   muzzleFlash.visible = false;
 
   if (role !== 'civilian') {
-    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.96), gunMat);
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 1.02), gunMat);
     rifle.position.set(-0.1, -0.26, 0.45);
     armRPivot.add(rifle);
-    muzzlePoint.position.set(-0.1, -0.24, 0.96);
+    if (role === 'player') {
+      const scope = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.28), accentMat);
+      scope.position.set(-0.1, -0.17, 0.32);
+      armRPivot.add(scope);
+    }
+    muzzlePoint.position.set(-0.1, -0.24, 0.98);
     muzzleFlash.position.copy(muzzlePoint.position);
     armRPivot.add(muzzlePoint, muzzleFlash);
   }
@@ -106,7 +123,19 @@ export function createCharacterMesh(role: EnemyRole | 'civilian', isHvt = false)
   head.userData.hitZone = 'head';
   bodyPivot.add(head);
 
-  if (isHvt || role === 'hvt') {
+  if (role === 'player') {
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.225, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      gunMat,
+    );
+    helmet.position.set(0, 1.84, 0);
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.1, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.7, roughness: 0.2 }),
+    );
+    visor.position.set(0, 1.82, 0.15);
+    bodyPivot.add(helmet, visor);
+  } else if (isHvt || role === 'hvt') {
     const beret = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.21, 0.12, 14), accentMat);
     beret.position.set(0, 1.98, 0);
     beret.userData.hitZone = 'head';
@@ -121,7 +150,6 @@ export function createCharacterMesh(role: EnemyRole | 'civilian', isHvt = false)
     bodyPivot.add(helmet);
   }
 
-  // Alert indicator
   const alertBadge = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.16, 0),
     new THREE.MeshBasicMaterial({ color: 0xef4444 }),
@@ -130,7 +158,6 @@ export function createCharacterMesh(role: EnemyRole | 'civilian', isHvt = false)
   alertBadge.visible = false;
   root.add(alertBadge);
 
-  // Health bar
   const hpBarGroup = new THREE.Group();
   hpBarGroup.position.set(0, 2.2, 0);
   hpBarGroup.visible = false;
