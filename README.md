@@ -9,6 +9,12 @@ An offline-capable 3D third-person tactical sniper & action shooter built with *
 
 ---
 
+## Screenshots & Gameplay
+
+![Gameplay Demo](assets/demo.gif)
+
+---
+
 ## Key Features
 
 ### 3D Indian Arenas (6 Operations across 3 Sectors)
@@ -60,3 +66,31 @@ cd android
 ./gradlew assembleDebug
 ```
 The compiled APK is output to `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+---
+
+## Project Structure
+
+```text
+├── android/            # Capacitor Android project
+├── public/             # Static assets, CC0 SFX & Indian music tracks
+├── releases/           # Prebuilt APK artifacts
+├── scripts/            # Audio & branding asset generators
+├── src/
+│   ├── audio/          # Web Audio API polyphonic firearm & music mixer
+│   ├── data/           # Arena sectors, weapons & mission configs
+│   ├── game/           # Three.js TPP controller, scope & AI enemies
+│   ├── main.ts         # App entry point
+│   ├── style.css       # Mobile HUD & UI styling
+│   └── types.ts        # Shared TypeScript interfaces
+├── capacitor.config.ts
+├── index.html
+├── package.json
+├── tsconfig.json
+├── vite.config.ts
+└── LICENSE
+```
+
+---
+
+Crafted by **Satyam Jha** ([@Satyamjha108](https://github.com/Satyamjha108)) · Released under the MIT License.
