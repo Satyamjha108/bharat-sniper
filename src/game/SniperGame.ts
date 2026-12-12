@@ -161,6 +161,9 @@ export class SniperGame {
 
   // Pointer drag state
   private dragging = false;
+  private dragMoved = false;
+  private downPointerX = 0;
+  private downPointerY = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
 
@@ -1472,8 +1475,11 @@ export class SniperGame {
         this.setAutoFire(true);
         return;
       }
-      // Dragging aims camera only (never accidentally misfires on release!)
+      // Dragging aims camera; quick click fires a shot
       this.dragging = true;
+      this.dragMoved = false;
+      this.downPointerX = e.clientX;
+      this.downPointerY = e.clientY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
       el.setPointerCapture(e.pointerId);
@@ -1490,6 +1496,9 @@ export class SniperGame {
         return;
       }
       if (!this.dragging) return;
+      if (Math.hypot(e.clientX - this.downPointerX, e.clientY - this.downPointerY) > 6) {
+        this.dragMoved = true;
+      }
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
@@ -1499,13 +1508,18 @@ export class SniperGame {
     });
 
     const endDrag = (e: PointerEvent) => {
+      const wasClick = this.dragging && !this.dragMoved && e.button === 0 && e.type === 'pointerup';
       this.setAutoFire(false);
-      if (!this.dragging) return;
-      this.dragging = false;
-      try {
-        el.releasePointerCapture(e.pointerId);
-      } catch {
-        // ignore
+      if (this.dragging) {
+        this.dragging = false;
+        try {
+          el.releasePointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      }
+      if (wasClick && document.pointerLockElement !== el && !this.ended && !this.paused) {
+        this.fire();
       }
     };
     el.addEventListener('pointerup', endDrag);
@@ -1555,6 +1569,8 @@ export class SniperGame {
       this.setAutoFire(true);
     } else if (e.code === 'KeyL') {
       this.togglePointerLock();
+    } else if (e.code === 'KeyZ' && this.scoped) {
+      this.cycleZoom(1);
     } else if (e.code === 'Escape' && this.scoped) {
       e.preventDefault();
       this.toggleScope(false);
